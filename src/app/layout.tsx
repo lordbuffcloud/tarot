@@ -8,6 +8,8 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tarot-kappa-two.vercel.app"),
+  alternates: { canonical: "/" },
   title: {
     default: "Astral Oracle - AI-Powered Tarot Readings",
     template: "%s | Astral Oracle",
@@ -66,10 +68,31 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
       <body className={`${inter.className} bg-transparent`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebApplication",
+              name: "Astral Oracle",
+              url: "https://tarot-kappa-two.vercel.app/",
+              applicationCategory: "LifestyleApplication",
+              operatingSystem: "Web",
+              description:
+                "AI-powered tarot readings with multiple spreads and Ghibli-inspired art.",
+              publisher: { "@type": "Organization", name: "CK42X", url: "https://www.ck42x.com" },
+            }),
+          }}
+        />
         <ErrorBoundary>
           <DynamicBackground />
           <MagicParticles />
           {children}
+          <footer className="relative z-10 w-full pb-6 text-center text-xs text-purple-300/70">
+            <a className="hover:text-purple-200" href="https://www.ck42x.com">
+              More CK42X tools
+            </a>
+          </footer>
         </ErrorBoundary>
       </body>
     </html>
