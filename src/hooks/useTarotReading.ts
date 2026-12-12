@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCompletion } from 'ai/react';
+import { track } from '@vercel/analytics';
 import { saveReading } from '../lib/readingHistory';
 import { allCardsData } from '../lib/allCardsData';
 import type { TarotSpread } from '../lib/tarotSpreadTypes';
@@ -43,7 +44,14 @@ export function useTarotReading() {
         setCompletion
     } = useCompletion({
         api: '/api/interpret',
+        onResponse: (response) => {
+            if (response.status === 429) {
+                track('reading_limit_hit');
+            }
+        },
         onFinish: (prompt: string, completionResult: string) => {
+            track('reading_completed', { spread: chosenSpread?.name ?? 'unknown' });
+
             // Save reading to history
             if (chosenSpread && requestDataForApi.selected_cards && requestDataForApi.question) {
                 try {
@@ -137,6 +145,7 @@ export function useTarotReading() {
 
         setRequestDataForApi(apiRequestData);
         handleNextStep('interpretation');
+        track('reading_started', { spread: chosenSpread.name, cards: selected_cards.length });
 
         try {
             await complete(questionFromInput, {

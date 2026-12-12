@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import DynamicBackground from "../components/DynamicBackground";
 import MagicParticles from "../components/MagicParticles";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -94,6 +95,7 @@ export default function RootLayout({
             </a>
           </footer>
         </ErrorBoundary>
+        <Analytics />
       </body>
     </html>
   );
