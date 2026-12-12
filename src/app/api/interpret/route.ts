@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { OpenAIStream, StreamingTextResponse } from 'ai';
 import { InterpretationRequestSchema } from '@/lib/tarot-types';
+import { claimReading, clientIp, perVisitorLimit } from '@/lib/rateLimit';
 
 // Validate environment variable
 if (!process.env.OPENAI_API_KEY) {
@@ -33,42 +34,73 @@ Card Interpretation (from Provided List)
 • You do not need to identify cards from an image. Interpret the provided cards directly.
 • If the spread type is known or implied by the number of cards, consider those meanings. Otherwise, interpret as a general reading based on their sequence.`;
 
+function hoursLabel(seconds: number): string {
+    const hours = Math.max(1, Math.round(seconds / 3600));
+
+    return hours === 1 ? 'about an hour' : `about ${hours} hours`;
+}
+
+function quotaResponse(scope: 'visitor' | 'global', retryAfterSeconds: number): Response {
+    const wait = hoursLabel(retryAfterSeconds);
+
+    const message = scope === 'visitor'
+        ? `You've used your ${perVisitorLimit} free readings for today. The cards will be ready for you again in ${wait}.`
+        : `The Oracle is resting after a busy day. Please come back in ${wait}.`;
+
+    return new Response(message, {
+        status: 429,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': String(retryAfterSeconds) },
+    });
+}
+
 export async function POST(req: Request) {
+    const body: unknown = await req.json().catch(() => null);
+    const parsed = InterpretationRequestSchema.safeParse(body);
+
+    if (!parsed.success) {
+        return new Response('That reading request was not valid. Please start a new reading.', { status: 400 });
+    }
+
+    const { question, selected_cards } = parsed.data;
+    const allowance = await claimReading(clientIp(req.headers));
+
+    if (allowance.kind === 'denied') {
+        return quotaResponse(allowance.scope, allowance.retryAfterSeconds);
+    }
+
+    const cardDetailsString = selected_cards.map(card =>
+        `${card.name}${card.is_reversed ? ' (Reversed)' : ' (Upright)'}`
+    ).join(', ');
+
+    const messagesForAPI: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+        { role: 'system', content: systemPromptForSelectedCards },
+        {
+            role: 'user',
+            content: `My Question: "${question}". The cards I have drawn are: ${cardDetailsString}. Please provide an interpretation based on these cards, weaving their meanings together to address my question.`,
+        },
+    ];
+
     try {
-        const json = await req.json();
-        const validatedRequest = InterpretationRequestSchema.parse(json);
-        const { question, selected_cards } = validatedRequest;
-
-        let messagesForAPI: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-
-        if (selected_cards && selected_cards.length > 0) {
-            const cardDetailsString = selected_cards.map(card =>
-                `${card.name}${card.is_reversed ? ' (Reversed)' : ' (Upright)'}`
-            ).join(', ');
-
-            messagesForAPI = [
-                { role: 'system', content: systemPromptForSelectedCards },
-                {
-                    role: 'user',
-                    content: `My Question: "${question}". The cards I have drawn are: ${cardDetailsString}. Please provide an interpretation based on these cards, weaving their meanings together to address my question.`,
-                }
-            ];
-        } else {
-            return new Response("No cards provided for interpretation.", { status: 400 });
-        }
-
         const response = await openai.chat.completions.create({
             model: 'gpt-4o',
             stream: true,
             messages: messagesForAPI,
             temperature: 0.7,
+            max_tokens: 1600,
         });
 
+        // SAFETY: openai@4's stream type differs nominally from the one ai@2 declares; the runtime shape matches.
         const stream = OpenAIStream(response as any);
-        return new StreamingTextResponse(stream);
+        const headers = allowance.kind === 'allowed' ? { 'X-Readings-Remaining': String(allowance.remaining) } : undefined;
 
+        return new StreamingTextResponse(stream, { headers });
     } catch (error) {
         console.error('Error in interpretation API:', error);
-        return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 });
+
+        if (allowance.kind === 'allowed') {
+            await allowance.release().catch((releaseError) => console.error('Failed to refund reading:', releaseError));
+        }
+
+        return new Response('The Oracle could not be reached just now. This reading was not counted; please try again shortly.', { status: 502 });
     }
 }

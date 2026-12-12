@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 // Minimal schema for a card when sent as part of an API request
 export const ApiCardSchema = z.object({
-  card_id: z.string(), // e.g., "major_0"
-  name: z.string(),    // e.g., "The Fool"
+  card_id: z.string().max(40), // e.g., "major_0"
+  name: z.string().max(40),    // e.g., "The Fool"
   is_reversed: z.boolean(),
 });
 export type ApiCard = z.infer<typeof ApiCardSchema>;
@@ -24,9 +24,9 @@ export type FullCardType = z.infer<typeof DetailedCardSchema>;
 
 // Schema for the request body of the /api/interpret endpoint or Server Action
 export const InterpretationRequestSchema = z.object({
-  question: z.string().min(5, { message: "Question must be at least 5 characters long." }),
-  selected_cards: z.array(ApiCardSchema).optional(), // Uses the minimal ApiCardSchema
-  spread_image_base64: z.string().optional(), // Added for image-based interpretation
+  question: z.string().trim().min(5, { message: "Question must be at least 5 characters long." }).max(500),
+  // The largest spread (Celtic Cross) has 10 positions.
+  selected_cards: z.array(ApiCardSchema).min(1).max(10),
 });
 export type InterpretationRequest = z.infer<typeof InterpretationRequestSchema>;
 

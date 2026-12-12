@@ -408,6 +408,7 @@ export default function CardInputScreen({
         <p className="text-md text-slate-300/80 italic mb-1">Your Guiding Question: &quot;{question}&quot;</p>
         <textarea 
           value={question} 
+          maxLength={500}
           onChange={(e) => setQuestion(e.target.value)} 
           placeholder="Refine your query to the cosmos..."
           rows={2}

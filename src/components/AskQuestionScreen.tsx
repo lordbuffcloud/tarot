@@ -47,6 +47,7 @@ export default function AskQuestionScreen({
         <textarea
           rows={4}
           value={userQuestion}
+          maxLength={500}
           onChange={(e) => setUserQuestion(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && userQuestion.trim()) {
